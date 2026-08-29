@@ -1,0 +1,5 @@
+Database Backup, 0.40
+System Update Check, 0.25
+Log Rotation, 0.15
+Security Audit, 0.10
+Temp File Cleanup, 0.10	

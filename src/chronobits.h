@@ -1,0 +1,12 @@
+#ifndef CHRONOBITS_H
+#define CHRONOBITS_H
+
+#define CHMX_OFLAG_TEXT 1
+#define CHMX_OFLAG_HTML 2
+#define CHMX_OFLAG_VERB 3
+#define CHMX_OFLAG_TSV  4
+#define CHMX_OFLAG_NOHEADER (1U << 4)
+
+#define CHMX_OFLAG_MASK 0x07U
+
+#endif
