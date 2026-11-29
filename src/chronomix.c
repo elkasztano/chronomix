@@ -4,6 +4,7 @@
 #include <string.h>
 #include "chronomix.h"
 #include "errors.h"
+#include "chrononoise.h"
 
 /*
  * SplitMix64 PRNG Algorithm
@@ -22,23 +23,92 @@ uint64_t chmx_splitmix64_seeded(uint64_t input, uint64_t seed) {
 	return x ^ (x >> 31);
 }
 
-/* Converts the hash into a float [0.0, 1.0] and finds the weighted segment */
-uint64_t chmx_weighted_index(uint64_t timestamp, uint64_t seed, chmx_Pool *pool) {
-	if (pool->count == 0) return 0;
+/* Parsing function for optional 1D gradient noise */
+int chmx_parse_gradient(const char *str, chmx_Gradient *grad_s) {
+	const char *tok = str;
+	char *endptr;
+	char sep = ':';
 
-	uint64_t hash = chmx_splitmix64_seeded(timestamp, seed);
+	if (str == NULL || grad_s == NULL) {
+		return 1;
+	}
 
-	/* Convert 64-bit hash to a double between 0.0 and 1.0 */
-	double rand_fraction = (double)hash / (double)0xFFFFFFFFFFFFFFFFULL;
+	/* default values */
+	grad_s->base_freq = 1.0;
+	grad_s->warp_ratio = 0.75;
+	grad_s->warp_amp = 0.8;
+	grad_s->gain = 2.0;
+
+	/* give user possibility to use default values */
+	if (strcmp(str, "default") == 0) return 0;
+
+	while (tok && *tok != '\0') {
+		endptr = NULL;
+		if (strncmp(tok, "base_freq=", 10) == 0) {
+			grad_s->base_freq = strtod(tok+10, &endptr);
+			if (endptr == tok + 10 || (*endptr != sep && *endptr != '\0')) {
+				return 1;
+			}
+		} else if (strncmp(tok, "warp_ratio=", 11) == 0) {
+			grad_s->warp_ratio = strtod(tok+11, &endptr);
+			if (endptr == tok + 11 || (*endptr != sep && *endptr != '\0')) {
+				return 1;
+			}
+		} else if (strncmp(tok, "warp_amp=", 9) == 0) {
+			grad_s->warp_amp = strtod(tok+9, &endptr);
+			if (endptr == tok + 9 || (*endptr != sep && *endptr != '\0')) {
+				return 1;
+			}
+		} else if (strncmp(tok, "gain=", 5) == 0) {
+			grad_s->gain = strtod(tok+5, &endptr);
+			if (endptr == tok + 5 || (*endptr != sep && *endptr != '\0')) {
+				return 1;
+			}
+		} else {
+			return 1;
+		}
+
+		tok = strchr(tok, sep);
+		if (tok) tok++;
+	}
+	return 0;
+}
+
+/* Converts the hash into a fraction [0.0, 1.0] and finds the weighted segment */
+uint64_t chmx_weighted_index(uint64_t timestamp, uint64_t seed,
+                             const chmx_Pool *pool,
+                             const chmx_Gradient *gradient) {
+	double rand_fraction;
+	double target;
+	double accumulator = 0.0;
+	uint64_t i;
+
+	if (pool->count == 0 || !(pool->total_weight > 0.0)) {
+		return 0;
+	}
+
+	if (gradient == NULL) {
+		uint64_t hash = chmx_splitmix64_seeded(timestamp, seed);
+
+		/* 53 bits keep the fraction exactly representable in a double */
+		rand_fraction = (double)(hash >> 11) * (1.0 / 9007199254740992.0);
+	} else {
+		rand_fraction = chmx_gradient_at(gradient, timestamp, seed);
+	}
 
 	/* Scale it to the total pool weight */
-	double target = rand_fraction * pool->total_weight;
+	target = rand_fraction * pool->total_weight;
 
-	/* Accumulate weights until we cross the target threshold */
-	double accumulator = 0.0;
-	for (uint64_t i = 0; i < pool->count; i++) {
-		accumulator += pool->items[i].weight;
-		if (accumulator >= target) {
+	/* Accumulate weights until we cross the target threshold; empty
+	 * segments are skipped so a zero target cannot land on one */
+	for (i = 0; i < pool->count; i++) {
+		double weight = pool->items[i].weight;
+
+		if (weight <= 0.0) {
+			continue;
+		}
+		accumulator += weight;
+		if (accumulator > target) {
 			return i;
 		}
 	}

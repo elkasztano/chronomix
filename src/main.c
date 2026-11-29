@@ -82,6 +82,22 @@ int main(int argc, char **argv) {
 	        chmx_write_html_middle(fp);
 	}
 
+	chmx_Gradient grad_storage = { 0 };
+	chmx_Gradient *grad_active = &grad_storage;
+
+	if (cli.gradient != NULL) {
+		int ret = chmx_parse_gradient(cli.gradient, grad_active);
+		if (ret != 0) {
+			fprintf(stderr, "\x1b[91mERROR:\x1b[0m "
+					"Could not parse gradient config: '%s'\n",
+					cli.gradient);
+			exit_code = 1;
+			goto cleanup;
+		}
+	} else {
+		grad_active = NULL;
+	}
+
 	for (int i = 0; i < total_iterations; i++) {
 		/* Break down the current iteration timestamp */
 		time_t raw_time = (time_t)current_timestamp;
@@ -100,7 +116,7 @@ int main(int argc, char **argv) {
 
 		/* Map the uniform 64-bit space down to weighted entity indices */
 		uint64_t selected_entity_idx = chmx_weighted_index(current_timestamp,
-				cli.seed, &pool);
+				cli.seed, &pool, grad_active);
 
 		/* Main writer function */
 		chmx_write_mix(fp, cli.oflags, i, output_buffer,

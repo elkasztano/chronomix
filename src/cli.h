@@ -6,6 +6,7 @@ typedef struct {
 	char *ipattern;
 	char *opattern;
 	char *start;
+	char *gradient;
 	uint64_t start_ts;
 	uint64_t step;
 	int n;

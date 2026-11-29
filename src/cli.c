@@ -26,6 +26,7 @@ chmx_Cli chmx_cli_parse(int argc, char **argv, int *err) {
 	/* default values */
 	cli.ipattern = "%Y-%m-%d %H:%M";
 	cli.opattern = cli.ipattern;
+	cli.gradient = NULL;
 	cli.start = "now";
 	cli.step = CHMX_DEFAULT_INTERVAL;
 
@@ -48,6 +49,7 @@ chmx_Cli chmx_cli_parse(int argc, char **argv, int *err) {
 		static struct option long_options[] = {
 			{ "strftime-pattern", required_argument, 0, 'f' },
 			{ "output-pattern", required_argument, 0, 'u' },
+			{ "gradient", required_argument, 0, 'g'},
 			{ "start-date", required_argument, 0, 's' },
 			{ "step", required_argument, 0, 'p' },
 			{ "count", required_argument, 0, 'n' },
@@ -61,7 +63,7 @@ chmx_Cli chmx_cli_parse(int argc, char **argv, int *err) {
 			{ 0, 0, 0, 0 }
 		};
 
-		c = getopt_long (argc, argv, "hVf:u:s:p:n:i:O:d:o:H", long_options, &option_index);
+		c = getopt_long (argc, argv, "hVf:u:g:s:p:n:i:O:d:o:H", long_options, &option_index);
 
 		if (c == -1)
 			break;
@@ -72,6 +74,9 @@ chmx_Cli chmx_cli_parse(int argc, char **argv, int *err) {
 				break;
 			case 'u':
 				cli.opattern = optarg;
+				break;
+				case 'g':
+				cli.gradient = optarg;
 				break;
 			case 's':
 				cli.error = parse_human_date(optarg, cli.ipattern, &cli.start_ts, err);
@@ -146,6 +151,16 @@ void print_help_text(char *progname) {
 	       "                                  [default: 'text']\n"
 	       "  -H, --no-header                 Omit header in output\n"
 	       "  -d, --seed=SEED                 Optional 64-bit seed for SplitMix64\n"
+	       "  -g, --gradient=ARGS             Cluster items with 1D gradient noise instead\n"
+	       "                                  of plain SplitMix64 hashing. ARGS is a list\n"
+	       "                                  of 'key=value' pairs separated by ':',\n"
+	       "                                  any of:\n"
+	       "                                    base_freq=N   base cells per day [default: 1.0]\n"
+	       "                                    warp_freq=N   warp cells per day [default: 0.75]\n"
+	       "                                    warp_amp=N    warp offset, base cells [default: 0.8]\n"
+	       "                                    gain=N        output spread [default: 2.0]\n"
+	       "                                  e.g. 'base_freq=1.0:warp_freq=0.75:warp_amp=0.8:gain=2.0'\n"
+	       "                                  'default' for default values, e.g. --gradient=default\n"
 	       "  -h, --help                      Display this help message and exit\n"
 	       "  -V, --version                   Output version information and exit\n",
 	       progname);
